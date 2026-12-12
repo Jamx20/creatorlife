@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://jamx20.github.io/creatorlife/sitemap.xml
