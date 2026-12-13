@@ -1,0 +1,1 @@
+import{t as e}from"./browser-form.DuJmRcmn.js";var t=document.querySelector(`[data-browser-form]`);t&&e(t);
