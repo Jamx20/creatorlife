@@ -1,0 +1,1 @@
+import{t as e}from"./copy-tags.07jXbMIQ.js";e();
