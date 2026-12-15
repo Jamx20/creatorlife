@@ -1,0 +1,1 @@
+import{t as e}from"./browser-form.DeuJtKa8.js";document.querySelectorAll(`[data-browser-form]`).forEach(t=>e(t));
