@@ -1,0 +1,64 @@
+name: Refresh creator pages
+
+on:
+  schedule:
+    - cron: "30 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-creators
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Regenerate live creator pages
+        run: node .github/refresh-creators.mjs | tee /tmp/refresh-creators.log
+      - name: Commit listing changes
+        id: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No listing changes"
+          else
+            git commit -m "Refresh live creator pages"
+            git push
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Ping IndexNow
+        if: steps.commit.outputs.changed == 'true'
+        run: |
+          mapfile -t urls < <(grep '^INDEXNOW ' /tmp/refresh-creators.log | awk '{print $2}')
+          if [ "${#urls[@]}" -eq 0 ]; then
+            echo "No URLs to submit"
+            exit 0
+          fi
+          python3 - << 'PY'
+          import json, os, urllib.request
+          urls = [line.split(" ", 1)[1].strip() for line in open("/tmp/refresh-creators.log") if line.startswith("INDEXNOW ")]
+          body = {
+            "host": "creatorlife.directory",
+            "key": "53053fcc0d7327099a579e3dcef02ace",
+            "keyLocation": "https://creatorlife.directory/53053fcc0d7327099a579e3dcef02ace.txt",
+            "urlList": urls[:10000],
+          }
+          request = urllib.request.Request(
+            "https://api.indexnow.org/indexnow",
+            data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json; charset=utf-8"},
+            method="POST",
+          )
+          with urllib.request.urlopen(request, timeout=30) as response:
+            print(response.status)
+          PY
