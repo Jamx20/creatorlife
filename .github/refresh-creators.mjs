@@ -65,6 +65,7 @@ function parseListings(payload) {
       fanslyUrl,
       niche: asText(item.niche),
       pageType: asText(item.page_type) || asText(item.pageType),
+      freeTrial: item.free_trial === true || asText(item.free_trial).toLowerCase() === "true" || asText(item.free_trial).toLowerCase() === "yes",
       createdAt: asText(item.created_at) || asText(item.createdAt),
       bio: asText(item.bio),
       badge: item.badge === true || asText(item.badge).toLowerCase() === "true" || asText(item.badge).toLowerCase() === "yes",
@@ -252,6 +253,44 @@ function writeIfChanged(file, next) {
   return true;
 }
 
+function isFreeTrialListing(listing) {
+  const pageType = listing.pageType.toLowerCase();
+  return listing.freeTrial || pageType === "free" || pageType === "free_trial" || pageType === "free-trial" || pageType === "trial" || pageType === "free trial";
+}
+
+function categoryHasListing(slug, listings) {
+  if (slug === "free-trial") return listings.some(isFreeTrialListing);
+  return listings.some((listing) => nicheInfo(listing.niche)?.slug === slug);
+}
+
+function setRobots(html, value) {
+  return html.replace(/<meta name="robots" content="[^"]*">/, `<meta name="robots" content="${value}">`);
+}
+
+function syncCategoryIndexing(listings, changed) {
+  const sitemapPath = path.join(ROOT, "sitemap.xml");
+  let xml = fs.existsSync(sitemapPath) ? fs.readFileSync(sitemapPath, "utf8") : "";
+  const today = new Date().toISOString().slice(0, 10);
+  for (const [slug] of NICHES) {
+    const file = path.join(ROOT, "category", slug, "index.html");
+    if (!fs.existsSync(file)) continue;
+    const indexed = categoryHasListing(slug, listings);
+    const html = fs.readFileSync(file, "utf8");
+    const next = setRobots(html, indexed ? "index, follow" : "noindex, follow");
+    const loc = `${ORIGIN}/category/${slug}/`;
+    if (writeIfChanged(file, next)) changed.push(loc);
+    if (!xml) continue;
+    const present = xml.includes(`<loc>${loc}</loc>`);
+    if (indexed && !present) {
+      xml = xml.replace("</urlset>", `  <url>\n    <loc>${loc}</loc>\n    <lastmod>${today}</lastmod>\n  </url>\n</urlset>`);
+    } else if (!indexed && present) {
+      const escaped = loc.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      xml = xml.replace(new RegExp(`\\n  <url>\\n    <loc>${escaped}<\\/loc>[\\s\\S]*?\\n  <\\/url>`), "");
+    }
+  }
+  if (xml) writeIfChanged(sitemapPath, xml);
+}
+
 async function main() {
   const response = await fetch(LISTINGS_URL, { signal: AbortSignal.timeout(15_000) });
   if (!response.ok) {
@@ -303,6 +342,7 @@ async function main() {
     xml = xml.replace("</urlset>", `${blocks}\n</urlset>`);
     writeIfChanged(sitemapPath, xml);
   }
+  syncCategoryIndexing(listings, changed);
   const rssPath = path.join(ROOT, "rss.xml");
   if (fs.existsSync(rssPath)) {
     const rssItems = listings
