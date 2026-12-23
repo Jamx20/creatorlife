@@ -94,14 +94,20 @@ function fitDescription(text) {
 }
 
 function titleFor(listing) {
-  const nicheBit = listing.niche ? `${listing.niche} creator` : "creator";
-  return fitTitle(`${listing.handle} on Fansly – ${nicheBit} | CreatorLife`);
+  const niche = nicheInfo(listing.niche);
+  const nicheBit = niche ? niche.name : listing.niche || "Fansly";
+  const full = `${listing.handle} Fansly – ${nicheBit} Creator Profile | CreatorLife`;
+  if (full.length <= 60) return full;
+  const shorter = `${listing.handle} Fansly – ${nicheBit} Profile | CreatorLife`;
+  if (shorter.length <= 60) return shorter;
+  return `${listing.handle} Fansly Profile | CreatorLife`;
 }
 
 function descriptionFor(listing) {
-  const place = listing.niche ? ` in ${listing.niche}` : "";
-  const bio = listing.bio ? ` ${listing.bio}` : "";
-  return fitDescription(`${listing.handle} is listed on CreatorLife${place}.${bio} View the Fansly page. 18+ only.`);
+  const niche = nicheInfo(listing.niche);
+  const place = niche ? ` ${niche.name}` : listing.niche ? ` ${listing.niche}` : "";
+  const kind = listing.pageType ? ` This is a ${listing.pageType} page.` : "";
+  return fitDescription(`${listing.handle} is a${place} Fansly creator listed on CreatorLife.${kind} Read the profile facts and open the Fansly page. 18+ only.`);
 }
 
 function peersFor(listings, listing) {
@@ -124,11 +130,35 @@ function crumbsHtml(listing) {
   return `<nav class="crumbs" aria-label="Breadcrumb"><ol>${parts.join("")}</ol></nav>`;
 }
 
+function pageTypeLabel(listing) {
+  const value = listing.pageType.toLowerCase();
+  if (!value) return "Not stated on this listing";
+  if (value === "free") return "Free page";
+  if (value === "paid") return "Paid page";
+  if (value === "trial" || value === "free-trial" || value === "free_trial" || value === "free trial") return "Free trial";
+  return listing.pageType;
+}
+
+function supportCopy(listing) {
+  const name = escapeHtml(listing.handle);
+  const kind = listing.pageType.toLowerCase();
+  if (kind === "free") {
+    return `${name} is listed as a free Fansly page. A free page is not the same thing as a free trial. Open the Fansly profile and read the current offer before you follow or subscribe. If the page later shows a paid tier, the price on Fansly is the one that counts.`;
+  }
+  if (kind === "paid") {
+    return `${name} is listed as a paid Fansly page. Read the subscription price on Fansly before you pay. A subscription, a locked post, and a tip are different purchases. This directory does not set the price and cannot unlock content.`;
+  }
+  if (kind === "trial" || kind === "free-trial" || kind === "free_trial" || kind === "free trial") {
+    return `${name} is listed with a free trial. A trial is a short look, not a forever-free page. Read the price the page becomes when the trial ends, and cancel on Fansly if you do not want that charge.`;
+  }
+  return `${name} is listed on CreatorLife, and the listing does not state a page type. Open the Fansly profile and read whether the page is free, paid, or offering a trial before you subscribe.`;
+}
+
 function profileHtml(listing, peers) {
   const niche = nicheInfo(listing.niche);
   const tags = [
     listing.niche
-      ? `<li>${niche ? `<a href="/category/${niche.slug}/">${escapeHtml(listing.niche)}</a>` : escapeHtml(listing.niche)}</li>`
+      ? `<li>${niche ? `<a href="/category/${niche.slug}/">${escapeHtml(niche.name)}</a>` : escapeHtml(listing.niche)}</li>`
       : "",
     listing.pageType ? `<li>${escapeHtml(listing.pageType)}</li>` : "",
     listing.badge ? "<li>Badge</li>" : "",
@@ -136,22 +166,42 @@ function profileHtml(listing, peers) {
   const more = niche
     ? `<a class="text-cyan underline" href="/category/${niche.slug}/">More ${escapeHtml(niche.name)} creators</a>`
     : `<a class="text-cyan underline" href="/directory/">Browse the directory</a>`;
+  const categoryFact = niche
+    ? `<a href="/category/${niche.slug}/">${escapeHtml(niche.name)}</a>`
+    : "No category on this listing";
   const peerBlock =
     peers.length === 0
       ? ""
-      : `<section class="mt-10"><h2 class="font-display text-2xl font-extrabold">Other ${escapeHtml(listing.niche || "listed")} creators</h2><ul class="mt-4 grid list-none gap-2 p-0 sm:grid-cols-2">${peers
+      : `<section class="mt-10"><h2 class="font-display text-2xl font-extrabold">Other ${escapeHtml(niche?.name || listing.niche || "listed")} creators</h2><ul class="mt-4 grid list-none gap-2 p-0 sm:grid-cols-2">${peers
           .map(
             (peer) =>
               `<li><a class="post-card" href="/creator/${slugOf(peer.handle)}/"><p class="post-title">${escapeHtml(peer.handle)}</p>${peer.niche ? `<p class="text-sm text-fog">${escapeHtml(peer.niche)}</p>` : ""}</a></li>`,
           )
           .join("")}</ul></section>`;
+  const bio = listing.bio
+    ? `<p class="lede mt-4 max-w-2xl">${escapeHtml(listing.bio)}</p>`
+    : `<p class="lede mt-4 max-w-2xl">${escapeHtml(listing.handle)} has not published a bio on this listing. Use the Fansly profile for the creator’s own description.</p>`;
   return `${crumbsHtml(listing)}
           <p class="eyebrow mt-6">Fansly creator</p>
           <h1 class="mt-3 font-display text-4xl font-extrabold tracking-tight md:text-5xl">${escapeHtml(listing.handle)}</h1>
           <p class="mt-2 text-sm text-fog">@${escapeHtml(listing.handle)}</p>
           <ul class="tag-row mt-4">${tags.join("")}</ul>
-          ${listing.bio ? `<p class="lede mt-4 max-w-2xl">${escapeHtml(listing.bio)}</p>` : ""}
-          <div class="mt-6 flex flex-col gap-3 sm:max-w-xs"><a class="btn btn-primary" href="${escapeHtml(listing.fanslyUrl)}" rel="nofollow sponsored noopener" target="_blank">View on Fansly</a></div>
+          ${bio}
+          <div class="mt-6 flex flex-col gap-3 sm:max-w-xs"><a class="btn btn-primary" href="${escapeHtml(listing.fanslyUrl)}" rel="nofollow sponsored noopener" target="_blank">View ${escapeHtml(listing.handle)} on Fansly</a></div>
+          <section class="content mt-8 max-w-3xl">
+            <h2>Quick profile facts</h2>
+            <ul>
+              <li>Handle: ${escapeHtml(listing.handle)}</li>
+              <li>Category: ${niche ? escapeHtml(niche.name) : escapeHtml(listing.niche || "Not stated")}</li>
+              <li>Page type: ${escapeHtml(pageTypeLabel(listing))}</li>
+              <li>Directory status: Listed on CreatorLife</li>
+              <li>Related category: ${categoryFact}</li>
+            </ul>
+            <h2>How to follow and support ${escapeHtml(listing.handle)} on Fansly</h2>
+            <p>${supportCopy(listing)}</p>
+            <p>CreatorLife is an independent directory. It does not host the Fansly page, and it cannot see private messages, locked posts, or account settings. If the profile will not open, read <a href="/fixes/fansly-blocked-or-cant-find-creator/">can’t find a creator on Fansly</a>. For the fan basics, start with <a href="/guides/how-does-fansly-work/">how Fansly works</a>, then <a href="/guides/how-to-support-a-fansly-creator/">how to support a Fansly creator</a>. Locked posts are explained in <a href="/guides/fansly-ppv-explained/">Fansly PPV explained for fans</a>.</p>
+            <p>Use the category link to see other listed creators in the same niche. Come back to the <a href="/directory/">directory</a> if you want to compare handles. Always confirm the current price and page type on Fansly, because a listing can change after this page was written.</p>
+          </section>
           <p class="mt-6 text-sm">${more}</p>
           ${peerBlock}
           <p class="mt-8 text-sm"><a class="text-cyan underline" href="/#list">Are you a creator? List free</a></p>`;
@@ -365,6 +415,15 @@ async function main() {
       const name = niche === "all" ? "CreatorLife directory" : `${NICHES.find(([slug]) => slug === niche)?.[1] || niche} on CreatorLife`;
       return `<script type="application/ld+json" id="live-creators"${attrs}>${JSON.stringify(itemList(name, subset)).replace(/</g, "\\u003c")}</script>`;
     });
+    if (html.includes("<!--LIVE-HANDLES-->")) {
+      const niche = /id="live-creators" data-niche="([^"]*)"/.exec(html)?.[1] || "all";
+      const subset = niche === "all" ? listings : niche === "free-trial" ? listings.filter(isFreeTrialListing) : listings.filter((listing) => nicheInfo(listing.niche)?.slug === niche);
+      const names = subset.map((listing) => escapeHtml(listing.handle)).join(", ");
+      const block = names
+        ? `<!--LIVE-HANDLES--><p class="wrap pb-8 text-sm text-fog">Listed creators: ${names}</p><!--/LIVE-HANDLES-->`
+        : `<!--LIVE-HANDLES--><!--/LIVE-HANDLES-->`;
+      html = html.replace(/<!--LIVE-HANDLES-->[\s\S]*?<!--\/LIVE-HANDLES-->/, block);
+    }
     writeIfChanged(file, html);
   }
   console.log(`listings ${listings.length}; changed ${changed.length}`);
