@@ -317,6 +317,162 @@ function setRobots(html, value) {
   return html.replace(/<meta name="robots" content="[^"]*">/, `<meta name="robots" content="${value}">`);
 }
 
+const NICHE_TILES = {
+  cosplay: {
+    tone: "peach",
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="12" r="4.2"/><circle cx="15" cy="12" r="4.2"/></svg>',
+    label: "Cosplay",
+  },
+  fitness: {
+    tone: "sand",
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 10v4M7 8v8M17 8v8M20 10v4M7 12h10"/></svg>',
+    label: "Fitness",
+  },
+  "alt-goth": {
+    tone: "lilac",
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M16 4.5a7.5 7.5 0 1 0 3.4 10.2A6 6 0 0 1 16 4.5Z"/></svg>',
+    label: "Alt/Goth",
+  },
+  curvy: {
+    tone: "rose",
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/></svg>',
+    label: "Curvy",
+  },
+  gamer: {
+    tone: "mint",
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="8" width="17" height="8" rx="4"/><path d="M8 12h2.5M9.2 10.8v2.4M15.2 11.2h.1M17.2 13.2h.1"/></svg>',
+    label: "Gamer",
+  },
+  "fetish-kink": {
+    tone: "sky",
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3.5 14 9h5.5L15.2 12.6 17 18.5 12 15.2 7 18.5l1.8-5.9L4.5 9H10Z"/></svg>',
+    label: "Fetish/Kink",
+  },
+  solo: {
+    tone: "lemon",
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="2.4"/><path d="M7.5 18.5c.6-2.6 2.4-4 4.5-4s3.9 1.4 4.5 4"/></svg>',
+    label: "Solo",
+  },
+  couples: {
+    tone: "aqua",
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="9" r="2.2"/><circle cx="15.5" cy="9" r="2.2"/><path d="M4.8 18c.5-2.3 2-3.5 4.2-3.5 1.3 0 2.3.4 3 .9.7-.5 1.7-.9 3-.9 2.2 0 3.7 1.2 4.2 3.5"/></svg>',
+    label: "Couples",
+  },
+  "free-trial": {
+    tone: "cream",
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 8.5h11.5l4 3.5-4 3.5H4V8.5Z"/><circle cx="8" cy="12" r="1"/></svg>',
+    label: "Free Trial",
+  },
+};
+
+const NICHE_CARDS = {
+  cosplay: "Build diaries, character sets, and convention-season pages.",
+  fitness: "Training notes, form checks, and studio sets.",
+  "alt-goth": "Makeup notes, dark fashion, and moody editorials.",
+  curvy: "Fashion diaries and fitness pages aimed at curvy audiences.",
+  gamer: "Game clips, setup tours, co-op streams, and cosplay crossovers.",
+  "fetish-kink": "Themed pages that label the lane and the limits up front.",
+  solo: "One-person pages across niches, from daily posts to weekly sets.",
+  couples: "Duos, joint Q&amp;As, and shared photo or stream series.",
+  "free-trial": "Pages that let you preview the feed before the first charge.",
+};
+
+function categoryIsIndexed(slug) {
+  const file = path.join(ROOT, "category", slug, "index.html");
+  if (!fs.existsSync(file)) return false;
+  const html = fs.readFileSync(file, "utf8");
+  return /<meta name="robots" content="index, follow">/.test(html);
+}
+
+function nicheMarkerKind(html, start, inner) {
+  const before = html.slice(Math.max(0, start - 240), start);
+  if (inner.includes("niche-tile") || before.includes("niche-grid")) return "tile";
+  if (inner.includes("post-card") || before.includes("lg:grid-cols-3")) return "card";
+  if (inner.includes("tag-link") || before.includes("Other niches") || before.includes("flex-wrap")) return "related";
+  return "footer";
+}
+
+function nicheLinkMarkup(kind, slug, label) {
+  if (kind === "tile") {
+    const tile = NICHE_TILES[slug];
+    return `<a class="niche-tile" data-tone="${tile.tone}" href="/category/${slug}/">${tile.svg}<span>${tile.label}</span></a>`;
+  }
+  if (kind === "card") {
+    return `<li><a class="post-card" href="/category/${slug}/"><p class="eyebrow">Free to list</p><p class="post-title">${label}</p><p class="text-sm text-fog">${NICHE_CARDS[slug]}</p></a></li>`;
+  }
+  if (kind === "related") {
+    return `<li><a class="tag-link" href="/category/${slug}/">${label}</a></li>`;
+  }
+  return `<li><a href="/category/${slug}/">${label}</a></li>`;
+}
+
+function nicheUnlinkedMarkup(kind, slug, label) {
+  if (kind === "tile") {
+    const tile = NICHE_TILES[slug];
+    return `<div class="niche-tile" data-tone="${tile.tone}">${tile.svg}<span>${tile.label}</span></div>`;
+  }
+  if (kind === "card") {
+    return `<li><div class="post-card"><p class="eyebrow">Free to list</p><p class="post-title">${label}</p><p class="text-sm text-fog">${NICHE_CARDS[slug]}</p></div></li>`;
+  }
+  return "";
+}
+
+function syncNicheLinks() {
+  const files = walkHtml(ROOT);
+  const extra = [path.join(ROOT, ".github", "creator-template.html"), path.join(ROOT, "404.html")];
+  for (const file of extra) {
+    if (fs.existsSync(file) && !files.includes(file)) files.push(file);
+  }
+  const indexed = Object.fromEntries(NICHES.map(([slug]) => [slug, categoryIsIndexed(slug)]));
+  for (const file of files) {
+    let html = fs.readFileSync(file, "utf8");
+    if (!html.includes("<!--NICHE:")) continue;
+    for (const [slug, label] of NICHES) {
+      const open = `<!--NICHE:${slug}-->`;
+      const close = `<!--/NICHE:${slug}-->`;
+      let cursor = 0;
+      let next = "";
+      while (true) {
+        const start = html.indexOf(open, cursor);
+        if (start < 0) {
+          next += html.slice(cursor);
+          break;
+        }
+        const innerStart = start + open.length;
+        const end = html.indexOf(close, innerStart);
+        if (end < 0) {
+          next += html.slice(cursor);
+          break;
+        }
+        const inner = html.slice(innerStart, end);
+        const kind = nicheMarkerKind(html, start, inner);
+        const desired = indexed[slug] ? nicheLinkMarkup(kind, slug, label) : nicheUnlinkedMarkup(kind, slug, label);
+        next += html.slice(cursor, innerStart) + desired;
+        cursor = end;
+      }
+      html = next;
+    }
+    if (file.endsWith(`${path.sep}niches${path.sep}index.html`) || file.endsWith("/niches/index.html")) {
+      const items = NICHES.filter(([slug]) => indexed[slug]).map(([slug, label], index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        name: label,
+        url: `${ORIGIN}/category/${slug}/`,
+      }));
+      html = html.replace(
+        /<script type="application\/ld\+json">\{"@context":"https:\/\/schema.org","@type":"ItemList","name":"CreatorLife niches"[\s\S]*?<\/script>/,
+        `<script type="application/ld+json">${JSON.stringify({
+          "@context": "https://schema.org",
+          "@type": "ItemList",
+          name: "CreatorLife niches",
+          itemListElement: items,
+        }).replace(/</g, "\\u003c")}</script>`,
+      );
+    }
+    writeIfChanged(file, html);
+  }
+}
+
 function syncCategoryIndexing(listings, changed) {
   const sitemapPath = path.join(ROOT, "sitemap.xml");
   let xml = fs.existsSync(sitemapPath) ? fs.readFileSync(sitemapPath, "utf8") : "";
@@ -393,6 +549,7 @@ async function main() {
     writeIfChanged(sitemapPath, xml);
   }
   syncCategoryIndexing(listings, changed);
+  syncNicheLinks();
   const rssPath = path.join(ROOT, "rss.xml");
   if (fs.existsSync(rssPath)) {
     const rssItems = listings
